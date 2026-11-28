@@ -4,10 +4,11 @@ Used as prior knowledge for distance selection
 """
 from argparse import ArgumentParser
 import os
-import json
 import numpy as np
 import pickle
 from collections import defaultdict
+
+from evaluation import load_success_label
 
 
 class HistoryCache:
@@ -70,6 +71,7 @@ if __name__ == '__main__':
     parser = ArgumentParser()
     parser.add_argument('--eval_dir', type=str, required=True, help='evaluation results directory')
     parser.add_argument('--output', type=str, default='history_cache.pkl', help='output cache file')
+    parser.add_argument('--displacement_threshold', type=float, default=0.1)
     args = parser.parse_args()
 
     print("Building history cache from evaluation results...")
@@ -86,24 +88,17 @@ if __name__ == '__main__':
         parts = sample_name.split('_')
         category = parts[1] if len(parts) > 1 else 'unknown'
         
-        # Estimate object size from sample
-        # We'll use the affordance map at a reference distance (3.0m)
-        ref_dist = 3.0
-        dist_str = f"{ref_dist:.1f}"
-        
         # Collect success/failure for each distance
         for dist in np.arange(1.0, 6.05, 0.1):
             dist_str = f"{dist:.1f}"
             result_file = os.path.join(sample_dir, f'dist_{dist_str}_result.json')
             
             if os.path.exists(result_file):
-                with open(result_file, 'r') as f:
-                    result = json.load(f)
-                    success = bool(result.get('mani_succ', False))
-                    
-                    # Record: category → distance → success rate
-                    stats[category][dist].append(1.0 if success else 0.0)
-                    stats['global'][dist].append(1.0 if success else 0.0)
+                success = load_success_label(result_file, args.displacement_threshold)
+
+                # Record: category → distance → success rate
+                stats[category][dist].append(1.0 if success else 0.0)
+                stats['global'][dist].append(1.0 if success else 0.0)
 
     # Build cache
     cache = {

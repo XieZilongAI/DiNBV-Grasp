@@ -1,100 +1,121 @@
-#!/usr/bin/env python3
-# -*- coding: utf-8 -*-
-"""
-Extract features for distance selection using CLIP text embeddings
-instead of a 37D one-hot category vector (open-world support).
-
-Feature dimension:
-  1035D = 523D (512D DINOv3-Base + 10D depth + 1D distance) + 512D CLIP category.
-"""
-from argparse import ArgumentParser
+import json
 import os
+import time
+from argparse import ArgumentParser
+
 import numpy as np
+import torch
 from PIL import Image
 from tqdm import tqdm
+
+from category_encoding import category_to_clip_embedding, extract_category_from_sample_name
+from evaluation import discover_distance_results, list_eval_samples
 from feature_extractor import DINOv3BaseFeatureExtractor
-from category_encoding import (
-    extract_category_from_sample_name,
-    category_to_clip_embedding,
-    get_clip_embedding_dim,
-)
-
-FEATURE_DIM = 523 + get_clip_embedding_dim()  # 1035
 
 
-def extract_features_for_sample(sample_dir, data_dir, sample_name, extractor, device="cuda"):
-    """
-    Extract features for all distances of a single sample
-    with category encoded by CLIP text embeddings.
-    """
-    features_dict = {}
-    category = extract_category_from_sample_name(sample_name)
-    clip_emb = category_to_clip_embedding(category, device=device)
-
-    for dist in np.arange(1.0, 6.05, 0.1):
-        dist_str = f"{dist:.1f}"
-        try:
-            img_path = os.path.join(data_dir, sample_name, f"camera_rgb_dist{dist_str}m.png")
-            if not os.path.exists(img_path):
-                continue
-            depth_path = os.path.join(data_dir, sample_name, f"camera_depth_dist{dist_str}m.npy")
-            if not os.path.exists(depth_path):
-                continue
-
-            image = np.array(Image.open(img_path).convert("RGB")) / 255.0
-            depth = np.load(depth_path)
-            features_523d = extractor.extract(image, depth, dist)
-            features_1035d = np.concatenate([features_523d, clip_emb])
-            features_dict[dist_str] = features_1035d
-        except Exception as e:
-            print(f"  Warning: failed to process {sample_name} at {dist_str}m: {e}")
+def camera_intrinsics(data_sample_dir, sample_name, distance):
+    candidates = [
+        os.path.join(data_sample_dir, "camera_metadata_dist%.1fm.json" % distance),
+        os.path.join(data_sample_dir, "result.json"),
+    ]
+    for path in candidates:
+        if not os.path.exists(path):
             continue
-    return features_dict
+        with open(path, "r") as handle:
+            metadata = json.load(handle)
+        metadata = metadata.get("camera_metadata", metadata)
+        return float(metadata.get("near", 0.1)), float(metadata.get("far", 100.0))
+    return 0.1, 100.0
+
+
+def extract_features_for_sample(eval_dir, data_dir, output_dir, sample_name,
+                                extractor, clip_embedding, feature_prefix):
+    features = {}
+    data_sample_dir = os.path.join(data_dir, sample_name)
+    results = discover_distance_results(os.path.join(eval_dir, sample_name))
+    for distance in sorted(results):
+        image_path = os.path.join(
+            data_sample_dir, "camera_rgb_dist%.1fm.png" % distance
+        )
+        depth_path = os.path.join(
+            data_sample_dir, "camera_depth_dist%.1fm.npy" % distance
+        )
+        if not os.path.exists(image_path) or not os.path.exists(depth_path):
+            continue
+        near, far = camera_intrinsics(data_sample_dir, sample_name, distance)
+        image = np.asarray(Image.open(image_path).convert("RGB"))
+        depth = np.load(depth_path)
+        visual_depth_distance = extractor.extract(
+            image, depth, distance, near=near, far=far
+        )
+        if visual_depth_distance.shape != (523,):
+            raise RuntimeError("Expected 523D visual/depth/distance features")
+        features[distance] = np.concatenate([
+            visual_depth_distance, clip_embedding
+        ]).astype(np.float32)
+
+    sample_output_dir = os.path.join(output_dir, sample_name)
+    os.makedirs(sample_output_dir, exist_ok=True)
+    for distance, values in features.items():
+        np.save(os.path.join(
+            sample_output_dir, "%sdist%.1f.npy" % (feature_prefix, distance)
+        ), values)
+    return features
 
 
 def main():
-    parser = ArgumentParser(
-        description="Batch feature extraction with CLIP category encoding (open-world)."
-    )
-    parser.add_argument("--eval_dir", type=str, required=True, help="evaluation directory")
-    parser.add_argument("--data_dir", type=str, required=True, help="RGB-D data directory")
-    parser.add_argument("--device", type=str, default="cuda")
-    parser.add_argument("--feature_prefix", type=str, default="features_dinov3_base_clip_")
+    parser = ArgumentParser(description="Extract paper-aligned 1035D RGB-D/distance/category features")
+    parser.add_argument("--eval_dir", required=True)
+    parser.add_argument("--data_dir", required=True)
+    parser.add_argument("--output_dir", required=True)
+    parser.add_argument("--device", default="cuda")
+    parser.add_argument("--model_name", default="vit_base_patch16_dinov3.lvd1689m")
+    parser.add_argument("--feature_prefix", default="features_dinov3_base_clip_")
+    parser.add_argument("--distance_min", type=float, default=1.0)
+    parser.add_argument("--distance_max", type=float, default=6.0)
+    parser.add_argument("--depth_mode", choices=("sapien", "metric", "normalized"), default="sapien")
+    parser.add_argument("--limit", type=int, default=None)
+    parser.add_argument("--no_pretrained", action="store_true")
     args = parser.parse_args()
 
-    print("=" * 80)
-    print("Batch feature extraction (1035D = 523D + 512D CLIP category) — open-world support")
-    print("=" * 80)
+    extractor = DINOv3BaseFeatureExtractor(
+        device=args.device, model_name=args.model_name,
+        pretrained=not args.no_pretrained,
+        distance_range=(args.distance_min, args.distance_max),
+        depth_mode=args.depth_mode,
+    )
+    samples = list_eval_samples(args.eval_dir, args.data_dir)
+    if args.limit is not None:
+        samples = samples[:args.limit]
+    os.makedirs(args.output_dir, exist_ok=True)
+    config = vars(args).copy()
+    config["feature_dim"] = 1035
+    config["samples"] = samples
+    with open(os.path.join(args.output_dir, "feature_config.json"), "w") as handle:
+        json.dump(config, handle, indent=2)
 
-    print("\n[1/3] Initialize DINOv3-Base feature extractor...")
-    extractor = DINOv3BaseFeatureExtractor(device=args.device)
-    print(f"  Feature dimension: 1035D (523D + 512D CLIP)")
-
-    print("\n[2/3] Scanning samples...")
-    sample_folders = [
-        f for f in os.listdir(args.eval_dir)
-        if os.path.isdir(os.path.join(args.eval_dir, f))
-    ]
-    print(f"  Found {len(sample_folders)} samples")
-
-    print("\n[3/3] Extracting features...")
     total_features = 0
     total_samples = 0
-    for sample_name in tqdm(sample_folders, desc="Processing samples"):
-        sample_dir = os.path.join(args.eval_dir, sample_name)
-        features_dict = extract_features_for_sample(
-            sample_dir, args.data_dir, sample_name, extractor, args.device
+    started = time.perf_counter()
+    for sample_name in tqdm(samples, desc="Extracting 1035D features"):
+        category = extract_category_from_sample_name(sample_name)
+        clip_embedding = category_to_clip_embedding(category, device=args.device)
+        features = extract_features_for_sample(
+            args.eval_dir, args.data_dir, args.output_dir, sample_name,
+            extractor, clip_embedding, args.feature_prefix,
         )
-        if not features_dict:
-            continue
-        for dist_str, features in features_dict.items():
-            out_path = os.path.join(sample_dir, f"{args.feature_prefix}dist{dist_str}.npy")
-            np.save(out_path, features)
-            total_features += 1
-        total_samples += 1
-
-    print(f"\nDone! samples: {total_samples}, features: {total_features}, dim: 1035D")
-    print("=" * 80)
+        if features:
+            total_samples += 1
+            total_features += len(features)
+    elapsed = time.perf_counter() - started
+    print("Completed: %d scenes, %d features, 1035D" % (total_samples, total_features))
+    print("Extraction wall time: %.3fs (%.3fs/feature including I/O)" % (
+        elapsed, elapsed / max(1, total_features)
+    ))
+    if args.device.startswith("cuda") and torch.cuda.is_available():
+        print("Peak CUDA memory: %.3f GiB" % (
+            torch.cuda.max_memory_allocated() / 1024 ** 3
+        ))
 
 
 if __name__ == "__main__":

@@ -35,6 +35,8 @@ parser.add_argument('--data_dir', type=str)
 parser.add_argument('--record_name', type=str)
 parser.add_argument('--out_dir', type=str)
 parser.add_argument('--use_mask', type=str, help='whether use movable mask')
+parser.add_argument('--asset_dir', type=str, default=os.environ.get('DINBV_ASSET_DIR', '../data_collection/asset'))
+parser.add_argument('--displacement_threshold', type=float, default=float(os.environ.get('DINBV_DISPLACEMENT_THRESHOLD', '0.1')))
 parser.add_argument('--camera_distance', type=float, default=None, help='specific camera distance to test')
 parser.add_argument('--prediction_file', type=str, default='prediction.json', help='prediction file path relative to out_dir/record_name')
 eval_conf = parser.parse_args()
@@ -92,7 +94,7 @@ if not eval_conf.no_gui:
     env.set_controller_camera_pose(cam.pos[0], cam.pos[1], cam.pos[2], np.pi+cam_theta, -cam_phi)
 
 # load shape
-object_urdf_fn = '../data_collection/asset/%s/mobility.urdf' % shape_id
+object_urdf_fn = os.path.join(eval_conf.asset_dir, shape_id, 'mobility.urdf')
 flog.write('object_urdf_fn: %s\n' % object_urdf_fn)
 object_material = env.get_material(4, 4, 0.01)
 state = replay_data['object_state']
@@ -287,20 +289,11 @@ def plot_mani(cam,up, forward):
         out_info['final_target_part_qpos'],_,_ = env.get_target_part_qpos()
         print(out_info['final_target_part_qpos'],out_info['start_target_part_qpos'])
         abs_motion = abs(out_info['final_target_part_qpos'] - out_info['start_target_part_qpos'])
-        j = out_info['target_object_part_joint_id']
-        tot_motion = out_info['joint_angles_upper'][j] - out_info['joint_angles_lower'][j] + 1e-8
-        mani_success = (abs_motion > 0.03) or (abs_motion / tot_motion > 0.5)
+        out_info['target_displacement'] = float(abs_motion)
+        out_info['displacement_threshold'] = eval_conf.displacement_threshold
+        mani_success = abs_motion > eval_conf.displacement_threshold
     else:
         mani_success = False
-    if mani_success:
-        if primact_type == 'pushing':
-            mani_success = mani_success
-        elif primact_type == 'pulling':
-            mov_dir = np.array(out_info['touch_position_world_xyz_end'], dtype=np.float32) - \
-                        np.array(out_info['touch_position_world_xyz_start'], dtype=np.float32)
-            mov_dir /= np.linalg.norm(mov_dir)
-            intended_dir = -np.array(out_info['gripper_direction_world'], dtype=np.float32)
-            mani_success = (intended_dir @ mov_dir > 0.3)
     return success, mani_success
 
 success, mani_succ = plot_mani(cam, gripper_direction_camera, gripper_forward_direction_camera)

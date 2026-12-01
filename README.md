@@ -65,3 +65,18 @@ This project builds on ManipLLM, LLaMA-Adapter, Where2Act, DINOv3, OpenCLIP, VGG
 ## License
 
 This project is released under the MIT License. See `LICENSE` for details. Third-party models and assets retain their own licenses and access requirements.
+
+## Citation
+
+If you find this work useful, please cite:
+
+```bibtex
+@misc{xie2026dinbvgrasp,
+  title = {{DiNBV-Grasp}: Real-Time, Distance-Aware Two-Stage Next-Best-View Planning for Robotic Grasping},
+  author = {Xie, Zilong and Gong, Jingyu and Tan, Xin and Zhang, Zhizhong and Qu, Yanyun and Ma, Lizhuang and Xie, Yuan},
+  year = {2026},
+  eprint = {2611.36201},
+  archivePrefix = {arXiv},
+  url = {https://arxiv.org/abs/2611.36201}
+}
+```

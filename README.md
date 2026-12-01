@@ -60,7 +60,7 @@ The script runs grasp prediction, executes the predicted actions in SAPIEN, and 
 
 ## Acknowledgements
 
-This project builds on ManipLLM, LLaMA-Adapter, Where2Act, DINOv3, OpenCLIP, VGGT, SAM3, Qwen3-VL, and Contact-GraspNet. See `DiNBV-Grasp.pdf` for details of the method.
+This project builds on ManipLLM, LLaMA-Adapter, Where2Act, DINOv3, OpenCLIP, VGGT, SAM3, Qwen3-VL, and Contact-GraspNet. See the [DiNBV-Grasp paper](https://arxiv.org/abs/2611.36201) for details of the method.
 
 ## License
 

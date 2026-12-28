@@ -1,0 +1,16 @@
+__pycache__/
+*.py[cod]
+.venv*/
+.env
+.env.*
+*.log
+*.pt
+*.pth
+*.ckpt
+*.safetensors
+models/
+checkpoints/
+outputs/
+data/
+asset/
+test_results/

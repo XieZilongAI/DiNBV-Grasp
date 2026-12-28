@@ -1,0 +1,7 @@
+numpy==1.26.4
+scipy==1.17.1
+pyrender==0.1.45
+pyglet==1.5.29
+PyOpenGL==3.1.0
+trimesh==4.6.0
+pybullet==3.2.5

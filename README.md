@@ -82,5 +82,5 @@ The launcher selects an observation, refines the contact using handle and cleara
 
 ## Acknowledgements
 
-This project builds on ManipLLM, LLaMA-Adapter, Where2Act, DINOv3, OpenCLIP, VGGT, SAM3, Qwen3-VL, and Contact-GraspNet. See the [DiNBV-Grasp paper]() for details of the method.
+This project builds on ManipLLM, LLaMA-Adapter, Where2Act, DINOv3, OpenCLIP, VGGT, SAM3, Qwen3-VL, and Contact-GraspNet. See the DiNBV-Grasp paper for details of the method.
 

@@ -84,18 +84,3 @@ The launcher selects an observation, refines the contact using handle and cleara
 
 This project builds on ManipLLM, LLaMA-Adapter, Where2Act, DINOv3, OpenCLIP, VGGT, SAM3, Qwen3-VL, and Contact-GraspNet. See the [DiNBV-Grasp paper]() for details of the method.
 
-## Citation
-
-If you find this work useful, please cite:
-
-```bibtex
-@misc{xie2026dinbvgrasp,
-  title = {{DiNBV-Grasp}: Real-Time, Distance-Aware Two-Stage Next-Best-View Planning for Robotic Grasping},
-  author = {Xie, Zilong and Gong, Jingyu and Tan, Xin and Zhang, Zhizhong and Qu, Yanyun and Ma, Lizhuang and Xie, Yuan},
-  year = {2026},
-  eprint = {2611.36201},
-  archivePrefix = {arXiv},
-  primaryClass = {cs.RO},
-  url = {}
-}
-```
